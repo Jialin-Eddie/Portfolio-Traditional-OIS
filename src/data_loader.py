@@ -112,9 +112,9 @@ def resample_monthly(df: pd.DataFrame) -> pd.DataFrame:
     )
     monthly_ret.name = "monthly_ret"
 
-    last_day_idx = df.groupby(
-        [df.index.get_level_values("permno"), "_month_end"]
-    ).apply(lambda g: g.index.get_level_values("date").max())
+    last_day_idx = dates.to_series().groupby(
+        [df.index.get_level_values("permno"), df["_month_end"].to_numpy()]
+    ).max()
 
     snapshots = []
     for (permno, month_end), last_date in last_day_idx.items():
@@ -136,8 +136,12 @@ def resample_monthly(df: pd.DataFrame) -> pd.DataFrame:
     monthly = monthly.set_index(["permno", "month_end"])
     monthly = monthly.join(snap_df, how="inner")
 
-    fwd = monthly["monthly_ret"].groupby(level="permno").shift(-1)
-    monthly["fwd_ret"] = fwd
+    # A missing calendar month must never pull a later outcome into this label.
+    next_month = pd.MultiIndex.from_arrays([
+        monthly.index.get_level_values("permno"),
+        monthly.index.get_level_values("month_end") + pd.offsets.MonthEnd(1),
+    ], names=monthly.index.names)
+    monthly["fwd_ret"] = monthly["monthly_ret"].reindex(next_month).to_numpy()
 
     print(f"  Monthly panel: {monthly.shape[0]:,} rows, "
           f"{monthly.index.get_level_values('permno').nunique()} stocks, "

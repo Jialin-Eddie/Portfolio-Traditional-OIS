@@ -14,6 +14,7 @@ import pandas as pd
 import cvxpy as cp
 from sklearn.covariance import LedoitWolf
 
+from src.optimizer import observed_history
 from src.config import (
     BETA_COLS, COV_WINDOW_MONTHS, MAX_FACTOR_DEV_OPTIM,
     MAX_WEIGHT_MULT, TE_MAX_MONTHLY, SPLIT_DATE, OUTPUTS,
@@ -140,8 +141,8 @@ def run_experiment(predictions, monthly_panel, bench_weights, bench_betas,
             continue
         beta_bench_vec = bb_row[BETA_COLS].values.ravel().astype(float)
 
-        hist_mask = monthly_ret_wide.index <= month_end
-        if hist_mask.sum() < 12:
+        history = observed_history(monthly_ret_wide, month_end)
+        if len(history) < 12:
             for p in bw_m.index:
                 records.append({"permno": p, "month_end": month_end, "opt_weight": bw_m.get(p, 0.0)})
             continue
@@ -178,10 +179,9 @@ def run_experiment(predictions, monthly_panel, bench_weights, bench_betas,
         if bw_m.sum() <= 0 or target_sum <= 0:
             continue
 
-        ret_cols = monthly_ret_wide.columns.intersection(valid)
-        ret_sub = monthly_ret_wide[ret_cols].reindex(columns=valid, fill_value=np.nan)
+        ret_sub = history.reindex(columns=valid)
         cov = estimate_cov(ret_sub, month_end)
-        hist_ret = ret_sub.loc[hist_mask].tail(COV_WINDOW_MONTHS).fillna(0.0).values
+        hist_ret = ret_sub.fillna(0.0).values
 
         mu = np.nan_to_num(pred_m.values.astype(float), nan=0.0)
         w_b = np.nan_to_num(bw_m.values.astype(float), nan=0.0)
