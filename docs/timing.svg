@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 312" width="860" height="312" role="img" aria-labelledby="title desc">
+  <title id="title">Weight assigned before a synthetic loss</title>
+  <desc id="desc">Changing the following month's return from zero to minus sixty percent moved the old weight from 20 to 13.33 percent. Both corrected weights are 20 percent.</desc>
+  <rect width="860" height="312" rx="14" fill="#0e2033"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#f2f6fa">
+    <text x="30" y="39" font-size="22" font-weight="bold">Portfolio weight at the August close</text>
+    <text x="30" y="69" font-size="16" fill="#bacddb">Synthetic test  /  One asset’s September return changes. All signals stay fixed.</text>
+    <g font-size="15" fill="#adc5d8" text-anchor="middle">
+      <text x="284" y="105">0%</text>
+      <text x="504" y="105">10%</text>
+      <text x="724" y="105">20%</text>
+    </g>
+    <path d="M284 114v166 M504 114v166 M724 114v166" stroke="#365169"/>
+    <path d="M30 197H830" stroke="#365169"/>
+    <g font-size="17">
+      <text x="30" y="157" font-weight="bold">Original</text>
+      <text x="30" y="248" font-weight="bold">Corrected</text>
+      <g fill="#bacddb">
+        <text x="157" y="139">Flat</text>
+        <text x="157" y="175">−60% shock</text>
+        <text x="157" y="230">Flat</text>
+        <text x="157" y="266">−60% shock</text>
+      </g>
+      <path d="M284 133h440 M284 224h440" stroke="#8ca5bf" stroke-width="16"/>
+      <path d="M284 169h293.33" stroke="#ffa977" stroke-width="16"/>
+      <path d="M284 260h440" stroke="#5ed6be" stroke-width="16"/>
+      <g text-anchor="end" font-weight="bold">
+        <text x="830" y="139">20.00%</text>
+        <text x="830" y="175" fill="#ffa977">13.33%</text>
+        <text x="830" y="230">20.00%</text>
+        <text x="830" y="266" fill="#5ed6be">20.00%</text>
+      </g>
+    </g>
+  </g>
+</svg>

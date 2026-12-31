@@ -1,86 +1,53 @@
-# Portfolio-Traditional-OIS
+# Equity portfolio research | When is a return observable?
 
-Constrained long-only portfolio optimization combining traditional and option-implied signals to outperform a market-cap-weighted S&P 500 benchmark.
+An equity model combines traditional and option-implied signals to set long-only positions against a capitalization-weighted benchmark. A timing audit found that the risk model could see **next month’s loss before choosing this month’s weights**.
 
-## Key Results
+**Impact in a controlled example.** A future shock cut one position from 20.00% to 13.33% in the original implementation. Applying the correct information cutoff kept the weight at 20.00% and exposed the full 12% portfolio loss. This is a synthetic validation result. Historical performance estimates are suspended pending a new backtest.
 
-### OOS Performance (2021-2024)
+![Before and after the timing fix, with September flat or down 60% for the favored asset](docs/timing.svg)
 
-| Metric | QS Portfolio | Benchmark | Delta |
-|--------|-------------|-----------|-------|
-| Ann. Return | 14.07% | 12.01% | +2.06% |
-| Ann. Volatility | 16.98% | 15.68% | +1.30% |
-| Sharpe (Simple) | 0.83 | 0.77 | +0.06 |
-| Max Drawdown | -22.90% | -23.25% | +0.34% |
-| Information Ratio | 0.61 | -- | -- |
-| Tracking Error | 3.02% | -- | -- |
-| Hit Rate | 64.58% | 62.50% | +2.08% |
+## Reproduce the finding
 
-### Full Period (2016-2024)
-
-| Metric | QS Portfolio | Benchmark | Delta |
-|--------|-------------|-----------|-------|
-| Ann. Return | 19.46% | 15.04% | +4.42% |
-| Sharpe (Simple) | 1.19 | 1.00 | +0.20 |
-| Information Ratio | 1.28 | -- | -- |
-
-### Constraint Compliance: 100% (0 violations across 108 months)
-- **Weight Bounds**: [0, 2x benchmark] per stock
-- **Factor Exposure**: <= 0.10 deviation per FF4 factor
-- **Relative Drawdown**: <= 2% monthly active return
-
-## Data
-
-Source: `final_panel.parquet` from HW1 pipeline (1.58M rows, 26 columns, 500 S&P 500 stocks/month, 2015-2024).
-
-**Download**: https://drive.google.com/file/d/1kczsMeHAfiBnMxei667iLGbsRnDGLCwo/view?usp=sharing
-
-Place at `../01HW_QT/Data/Output/final_panel.parquet`.
-
-### Features (11)
-- **FF4 Betas** (4): beta_mktrf, beta_smb, beta_hml, beta_mom
-- **Option-Implied** (3): SKEW, AIV, GLB
-- **Traditional** (3): Mom12m, IdioVol3F, BM
-- **Residual Momentum** (1): resid_signal
-
-## Architecture
-
-```
-main.py                 # Pipeline orchestrator (7 stages)
-src/
-  config.py             # Constants, paths, hyperparameters
-  data_loader.py        # Load panel, universe filter, monthly resample
-  benchmark.py          # Market-cap-weighted benchmark
-  preprocessing.py      # Winsorize -> Box-Cox -> Z-score
-  signals.py            # XGBoost IS training + OOS walk-forward + EMA smoothing
-  optimizer.py          # cvxpy constrained optimization (CVaR + post-hoc guard)
-  backtest.py           # Monthly rebalancing engine
-  constraints.py        # Post-hoc constraint verification
-  performance.py        # Metrics (NW Sharpe, IR) + plots
-  feature_ablation.py   # Feature set comparison
-  robustness.py         # Statistical significance tests + EMA sensitivity
-  generate_report.py    # 15-page academic PDF report
-```
-
-## Methodology
-
-1. **Benchmark**: Market-cap-weighted portfolio of top 500 S&P 500 stocks
-2. **Signal**: XGBoost (n_est=500 max, lr=0.05, depth=4) with early stopping (patience=20) and walk-forward monthly re-estimation in OOS
-3. **EMA Smoothing**: alpha=0.3 applied to raw signal before optimizer (half-life ~2 months)
-4. **Preprocessing**: Winsorize(p1/p99) -> Box-Cox(IS-fitted lambda) -> Z-score
-5. **Optimizer**: `maximize mu'w` s.t. sum(w)=1, 0<=w<=2*w_bench, |delta_beta|<=0.10, CVaR<=2%, TE<=1.5%
-6. **Covariance**: Ledoit-Wolf shrinkage, 36-month rolling window
-7. **Post-hoc Guard**: Shrink active weights 50% toward benchmark if prior month < -1.5%
-
-## Usage
+Run from the repository root in a clean Python 3.12 environment. The test uses the actual monthly label builder, covariance estimator, CVXPY solver and portfolio return calculation. It needs no market data or credentials.
 
 ```bash
-pip install -r requirements.txt
-python main.py                    # Full pipeline
-python src/robustness.py          # Statistical tests + EMA sensitivity
-python src/generate_report.py     # Generate 15-page report.pdf
+python -m pip install numpy==2.3.5 pandas==2.2.3 scipy==1.17.0 scikit-learn==1.7.2 cvxpy==1.7.5 scs==3.4.0 pytest==8.4.2
+python -m tests.test_risk_timing
+python -m pytest -q
 ```
 
-## Report (15 pages)
+### One intervention, two decision dates
 
-The PDF report includes: executive summary, strategy pipeline, performance comparison (OOS + Full), cumulative returns, active returns, factor exposure, rolling Sharpe/drawdown/weight distribution, constraint compliance, feature ablation, preprocessing comparison, methodology, discussion, and robustness/statistical significance analysis.
+The [fixture](tests/test_risk_timing.py) has ten stocks, equal 10% benchmark weights, zero factor exposures and one positive signal. Only the favored stock’s September 2021 return changes, from zero to −60%. The optimizer runs separately at each close to isolate risk estimates from the previous portfolio’s loss guard.
+
+| Decision and information available | Risk rows | Favored weight | Following portfolio return |
+| --- | ---: | ---: | ---: |
+| August, [original implementation](https://github.com/Jialin-Eddie/Portfolio-Traditional-OIS/blob/385d71fac8ecf4a0d1e361d9b5be26e9910c53ff/src/optimizer.py#L372-L378), future shock included | 20 | 13.33% | −8.00% |
+| August, corrected, flat September | 19 | 20.00% | 0.00% |
+| August, corrected, September shock | 19 | 20.00% | −12.00% |
+| September, corrected, shock now known | 20 | 13.33% | Unobserved |
+
+**Hand check.** Before the shock, the twice-benchmark cap binds at 20%. Settlement is 20% × −60% = −12%. Once the shock is known, the worst 5% of 20 equally weighted scenarios is exactly one loss. The 2% active CVaR limit gives a maximum weight of 10% + 2% / 60% = 13.33%. A risk budget can still allow a much larger realized loss.
+
+To replay the old result, run these commands from the corrected checkout with the same environment and full Git history.
+
+```bash
+git worktree add --detach ../ois-baseline 385d71fac8ecf4a0d1e361d9b5be26e9910c53ff
+(cd ../ois-baseline && python -) < tests/test_risk_timing.py
+```
+
+## Research pipeline
+
+| Stage | Implementation | Decision or control |
+| --- | --- | --- |
+| Panel | [Monthly snapshots](src/data_loader.py) | The label at month T requires a return in calendar month T+1. A gap leaves the label missing. |
+| Signals | [Preprocessing](src/preprocessing.py) · [XGBoost](src/signals.py) | Combine factor exposures, traditional features and option-implied measures. Smooth monthly estimates with an exponential average. |
+| Risk | [Optimizer](src/optimizer.py) · [Transform experiment](scripts/experiment_signal_transforms.py) | Both paths use up to 36 rows strictly before T for covariance and active loss scenarios. Fewer than 12 rows trigger benchmark weights. |
+| Allocation | [Limits](src/config.py) · [Optimizer](src/optimizer.py) | Maximize predicted return with long-only bounds and a 0.05 factor tolerance. Initial monthly budgets are 1.5% tracking error and 2% CVaR. Failed solves can relax both before benchmark fallback. |
+| Evaluation | [Settlement](src/backtest.py) · [Checks](src/constraints.py) | Use the forward label for settlement. Check realized exposure against the separate 0.10 factor limit. |
+
+## Limits and full replication
+
+The test holds predictions fixed. It establishes invariance of risk inputs and weights to this future outcome. It does not validate feature release dates, model selection, transaction costs or investment performance. Missing scenario values are still filled with zero, and realized losses can exceed the historical CVaR budget.
+
+The legacy report and experiment notes predate the correction. Rebuild labels and predictions from authorized source data before comparing results. The full [pipeline](main.py) requires the dependencies in [requirements.txt](requirements.txt) and a local panel configured in [src/config.py](src/config.py). Run `python main.py` without cached data. The synthetic audit is independent of that panel.

@@ -33,6 +33,14 @@ from src.config import (
 # Covariance estimation
 # ---------------------------------------------------------------------------
 
+def observed_history(forward_returns: pd.DataFrame, month_end: pd.Timestamp) -> pd.DataFrame:
+    """Row t holds t+1 returns. Only earlier rows can be observed at this close."""
+    if not forward_returns.index.is_unique:
+        raise ValueError("Duplicate forward-return dates")
+    past = forward_returns.loc[forward_returns.index < month_end]
+    return past.sort_index().tail(COV_WINDOW_MONTHS)
+
+
 def estimate_covariance(
     monthly_returns: pd.DataFrame,
     month_end: pd.Timestamp,
@@ -263,7 +271,7 @@ def optimize_all_months(
     Parameters
     ----------
     monthly : pd.DataFrame
-        Wide-format monthly excess returns.
+        Wide-format one-month forward excess returns indexed by decision month.
         Index = month-end dates, columns = permno (int or str).
     predictions : pd.DataFrame
         ML signal predictions. Must have columns ['permno', 'month_end', 'pred'].
@@ -322,8 +330,8 @@ def optimize_all_months(
         beta_bench_vec = bb_row[BETA_COLS].values.ravel().astype(float)  # (4,)
 
         # Check if enough history for covariance
-        hist_mask = monthly.index <= month_end
-        n_hist = hist_mask.sum()
+        history = observed_history(monthly, month_end)
+        n_hist = len(history)
         if n_hist < MIN_HISTORY:
             print(f"  [{month_end.date()}] Only {n_hist} months history (< {MIN_HISTORY}) — using benchmark weights.")
             for permno in bw_m.index:
@@ -370,12 +378,10 @@ def optimize_all_months(
             continue
 
         # --- Covariance + historical return scenarios for CVaR ---
-        ret_cols = monthly.columns.intersection(valid_stocks)
-        ret_subset = monthly[ret_cols].reindex(columns=valid_stocks, fill_value=np.nan)
+        ret_subset = history.reindex(columns=valid_stocks)
         cov = estimate_covariance(ret_subset, month_end)
 
-        hist_mask = monthly.index <= month_end
-        hist_returns = ret_subset.loc[hist_mask].tail(COV_WINDOW_MONTHS).fillna(0.0).values
+        hist_returns = ret_subset.fillna(0.0).values
 
         # --- Arrays (ensure no NaN) ---
         mu = np.nan_to_num(pred_m.values.astype(float), nan=0.0)

@@ -1,7 +1,6 @@
-# Project Status: Portfolio-Traditional-OIS
+# Historical experiment log | Portfolio-Traditional-OIS
 
-## Phase: Complete
-## Status: All stages pass, all constraints 100% compliant, OOS beats benchmark
+> These figures predate the [risk timing correction](README.md). The original optimizer included a future return. Treat every performance and compliance result below as historical and unverified until the full study is rerun.
 
 ## Early Stopping Impact (Before vs After)
 
